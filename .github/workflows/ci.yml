@@ -31,7 +31,7 @@ jobs:
 
       # The anti-bot challenge runs in Node; the tests mock it but install it
       # anyway so the solver path is exercised on a real runtime.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
 
