@@ -10,10 +10,10 @@ import os
 import sys
 
 from dsk import (
+    DEFAULT_MODEL,
     APIError,
     ChallengeError,
     ChatSession,
-    DEFAULT_MODEL,
     DuckAI,
     InputLimitError,
     NetworkError,

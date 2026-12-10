@@ -34,7 +34,7 @@ import threading
 import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 from urllib.parse import urlsplit
 
 from .duck import (
@@ -61,6 +61,7 @@ ANTHROPIC_MODEL = "claude-haiku-5-5"
 # Prompt folding
 # --------------------------------------------------------------------------- #
 
+
 def _text_of(content: Any) -> str:
     """Flatten OpenAI or Anthropic message content to plain text."""
     if content is None:
@@ -68,7 +69,7 @@ def _text_of(content: Any) -> str:
     if isinstance(content, str):
         return content
     if isinstance(content, list):
-        parts: List[str] = []
+        parts: list[str] = []
         for part in content:
             if isinstance(part, str):
                 parts.append(part)
@@ -83,14 +84,16 @@ def _text_of(content: Any) -> str:
                 elif kind == "tool_use":
                     name = part.get("name") or "tool"
                     payload = part.get("input") or {}
-                    parts.append(f"[tool_use {name}] {json.dumps(payload, ensure_ascii=False)}")
+                    parts.append(
+                        f"[tool_use {name}] {json.dumps(payload, ensure_ascii=False)}"
+                    )
         return "".join(parts)
     return str(content)
 
 
 def split_messages(
     messages: Any,
-) -> Tuple[Optional[str], List[Tuple[str, str]], str]:
+) -> tuple[str | None, list[tuple[str, str]], str]:
     """Split a message array into system text, history and the final prompt.
 
     duck.ai's endpoint is single-turn, so history is rendered as plain text by
@@ -99,8 +102,8 @@ def split_messages(
     if not isinstance(messages, list) or not messages:
         raise ValueError("messages must be a non-empty list")
 
-    system_parts: List[str] = []
-    conversation: List[Tuple[str, str]] = []
+    system_parts: list[str] = []
+    conversation: list[tuple[str, str]] = []
 
     for message in messages:
         if not isinstance(message, dict):
@@ -135,7 +138,7 @@ def fold_messages(messages: Any, max_chars: int = MAX_FOLD_CHARS) -> str:
     return fold_prompt(system, history, prompt, max_chars)
 
 
-def anthropic_prompt(payload: Dict[str, Any]) -> str:
+def anthropic_prompt(payload: dict[str, Any]) -> str:
     """Build a duck.ai prompt from an Anthropic Messages request body.
 
     Claude Code sends its environment context as a trailing message with
@@ -147,12 +150,12 @@ def anthropic_prompt(payload: Dict[str, Any]) -> str:
     if not isinstance(messages, list) or not messages:
         raise ValueError("messages must be a non-empty list")
 
-    system_parts: List[str] = []
+    system_parts: list[str] = []
     system = _text_of(payload.get("system"))
     if system:
         system_parts.append(system)
 
-    converted: List[Dict[str, Any]] = []
+    converted: list[dict[str, Any]] = []
     for message in messages:
         if not isinstance(message, dict):
             raise ValueError("each message must be an object")
@@ -170,9 +173,7 @@ def anthropic_prompt(payload: Dict[str, Any]) -> str:
         raise ValueError("messages must include a user message")
 
     if system_parts:
-        converted.insert(
-            0, {"role": "system", "content": "\n\n".join(system_parts)}
-        )
+        converted.insert(0, {"role": "system", "content": "\n\n".join(system_parts)})
 
     return fold_messages(converted)
 
@@ -206,7 +207,7 @@ _MODEL_FAMILIES = (
 def resolve_request_model(
     name: Any,
     default: str,
-    known: Optional[set] = None,
+    known: set | None = None,
 ) -> str:
     """Map a client model id (often a Claude/OpenAI alias) to a duck.ai id.
 
@@ -236,16 +237,17 @@ def resolve_request_model(
 # HTTP handler
 # --------------------------------------------------------------------------- #
 
+
 class DuckAIRequestHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server: "DuckAIServer"
+    server: DuckAIServer
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         print(f"[duck.ai] {self.address_string()} - {format % args}", flush=True)
 
     # ------------------------------------------------------------------ util
 
-    def _send_json(self, status: int, payload: Dict[str, Any]) -> None:
+    def _send_json(self, status: int, payload: dict[str, Any]) -> None:
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode(
             "utf-8"
         )
@@ -260,7 +262,7 @@ class DuckAIRequestHandler(BaseHTTPRequestHandler):
         status: int,
         message: str,
         type_: str = "invalid_request_error",
-        code: Optional[str] = None,
+        code: str | None = None,
     ) -> None:
         self._send_json(
             status,
@@ -301,7 +303,7 @@ class DuckAIRequestHandler(BaseHTTPRequestHandler):
             self._error(401, message, "authentication_error", "invalid_api_key")
         return False
 
-    def _read_body(self) -> Optional[bytes]:
+    def _read_body(self) -> bytes | None:
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
@@ -314,18 +316,18 @@ class DuckAIRequestHandler(BaseHTTPRequestHandler):
         self.wfile.write(f"{len(data):X}\r\n".encode("ascii") + data + b"\r\n")
         self.wfile.flush()
 
-    def _sse(self, payload: Dict[str, Any]) -> None:
+    def _sse(self, payload: dict[str, Any]) -> None:
         data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode(
             "utf-8"
         )
         self._write_chunk(b"data: " + data + b"\n\n")
 
-    def _sse_event(self, event: str, payload: Dict[str, Any]) -> None:
+    def _sse_event(self, event: str, payload: dict[str, Any]) -> None:
         data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode(
             "utf-8"
         )
         self._write_chunk(
-            b"event: " + event.encode("ascii") + b"\n" b"data: " + data + b"\n\n"
+            b"event: " + event.encode("ascii") + b"\ndata: " + data + b"\n\n"
         )
 
     def _start_stream(self) -> None:
@@ -449,14 +451,14 @@ class DuckAIRequestHandler(BaseHTTPRequestHandler):
     # ----------------------------------------------------------------- parsing
 
     @staticmethod
-    def _parse(raw: bytes) -> Optional[Dict[str, Any]]:
+    def _parse(raw: bytes) -> dict[str, Any] | None:
         try:
             payload = json.loads(raw or b"{}")
         except json.JSONDecodeError:
             return None
         return payload if isinstance(payload, dict) else None
 
-    def _parse_or_error(self, raw: bytes, anthropic: bool) -> Optional[Dict[str, Any]]:
+    def _parse_or_error(self, raw: bytes, anthropic: bool) -> dict[str, Any] | None:
         payload = self._parse(raw)
         if payload is None:
             message = "Request body must be a JSON object"
@@ -537,16 +539,14 @@ class DuckAIRequestHandler(BaseHTTPRequestHandler):
     ) -> None:
         self._start_stream()
 
-        def event(delta: Dict[str, Any], finish: Optional[str]) -> None:
+        def event(delta: dict[str, Any], finish: str | None) -> None:
             self._sse(
                 {
                     "id": completion_id,
                     "object": "chat.completion.chunk",
                     "created": created,
                     "model": model,
-                    "choices": [
-                        {"index": 0, "delta": delta, "finish_reason": finish}
-                    ],
+                    "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
                 }
             )
 
@@ -732,7 +732,11 @@ class DuckAIRequestHandler(BaseHTTPRequestHandler):
             status, type_ = 503, "api_error"
         elif isinstance(exc, ChallengeError):
             status, type_ = 502, "api_error"
-        elif isinstance(exc, APIError) and exc.status_code and 400 <= exc.status_code < 600:
+        elif (
+            isinstance(exc, APIError)
+            and exc.status_code
+            and 400 <= exc.status_code < 600
+        ):
             status, type_ = exc.status_code, "api_error"
 
         if anthropic:
@@ -745,6 +749,7 @@ class DuckAIRequestHandler(BaseHTTPRequestHandler):
 # Server
 # --------------------------------------------------------------------------- #
 
+
 class DuckAIServer(ThreadingHTTPServer):
     """``ThreadingHTTPServer`` that carries the shared duck.ai client and key.
 
@@ -756,7 +761,7 @@ class DuckAIServer(ThreadingHTTPServer):
 
     def __init__(
         self,
-        address: Tuple[str, int],
+        address: tuple[str, int],
         client: DuckAI,
         api_key: str,
         model: str = DEFAULT_MODEL,
@@ -766,12 +771,12 @@ class DuckAIServer(ThreadingHTTPServer):
         self.api_key = api_key
         self.model = resolve_model(model)
         self._models_lock = threading.Lock()
-        self._model_entries: Optional[List[Dict[str, Any]]] = None
-        self._model_ids: Optional[List[str]] = None
-        self._model_id_set: Optional[set] = None
+        self._model_entries: list[dict[str, Any]] | None = None
+        self._model_ids: list[str] | None = None
+        self._model_id_set: set | None = None
         self._models_at = 0.0
 
-    def _load_model_entries(self) -> List[Dict[str, Any]]:
+    def _load_model_entries(self) -> list[dict[str, Any]]:
         get_models = getattr(self.client, "models", None)
         if callable(get_models):
             try:
@@ -790,12 +795,16 @@ class DuckAIServer(ThreadingHTTPServer):
             for model in list_models()
         ]
 
-    def model_entries(self, force: bool = False) -> List[Dict[str, Any]]:
+    def model_entries(self, force: bool = False) -> list[dict[str, Any]]:
         """Return the live model catalog, with the static aliases as fallback."""
         now = time.monotonic()
         with self._models_lock:
             cached = self._model_entries
-            if not force and cached is not None and (now - self._models_at) < MODELS_TTL:
+            if (
+                not force
+                and cached is not None
+                and (now - self._models_at) < MODELS_TTL
+            ):
                 return cached
 
         entries = self._load_model_entries()
@@ -807,7 +816,7 @@ class DuckAIServer(ThreadingHTTPServer):
             self._models_at = time.monotonic()
         return entries
 
-    def model_ids(self) -> List[str]:
+    def model_ids(self) -> list[str]:
         """Return the ids of the live model catalog."""
         self.model_entries()
         with self._models_lock:
@@ -838,8 +847,8 @@ def create_server(
     host: str = "127.0.0.1",
     port: int = 8000,
     *,
-    client: Optional[DuckAI] = None,
-    api_key: Optional[str] = None,
+    client: DuckAI | None = None,
+    api_key: str | None = None,
     model: str = DEFAULT_MODEL,
     min_interval: float = 30.0,
     max_retries: int = 3,
@@ -860,13 +869,19 @@ def create_server(
     return DuckAIServer((host, port), client, key, resolved_model)
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Serve duck.ai as an OpenAI- and Anthropic-compatible API."
     )
-    parser.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
+    parser.add_argument(
+        "--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)"
+    )
     parser.add_argument("--port", type=int, default=8000, help="Port (default: 8000)")
-    parser.add_argument("--model", default=DEFAULT_MODEL, help=f"Default model (default: {DEFAULT_MODEL})")
+    parser.add_argument(
+        "--model",
+        default=DEFAULT_MODEL,
+        help=f"Default model (default: {DEFAULT_MODEL})",
+    )
     parser.add_argument(
         "--key",
         default=os.environ.get("DUCKAI_API_KEY"),

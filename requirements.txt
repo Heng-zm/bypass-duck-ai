@@ -1,1 +1,3 @@
-requests>=2.31
+# Runtime dependency. See pyproject.toml for the package definition;
+# install the full package with `pip install -e .` (dev tools: `.[dev]`).
+requests>=2.34,<3

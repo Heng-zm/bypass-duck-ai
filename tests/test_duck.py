@@ -3,7 +3,6 @@ import json
 
 import pytest
 import requests
-
 from dsk import (
     APIError,
     ChallengeError,
@@ -53,6 +52,7 @@ class _FakeSession:
 # Model resolution
 # --------------------------------------------------------------------------- #
 
+
 class TestModels:
     def test_default_model(self):
         assert resolve_model(None) == "gpt-6-luna"
@@ -93,13 +93,18 @@ class TestModels:
 # Live model catalog
 # --------------------------------------------------------------------------- #
 
+
 class TestFetchModels:
     def test_parses_model_list(self):
         session = _FakeSession(
             _FakeResponse(
                 payload={
                     "models": [
-                        {"id": "gpt-6-luna", "provider": "LLMFlux", "name": "GPT-6 Luna"},
+                        {
+                            "id": "gpt-6-luna",
+                            "provider": "LLMFlux",
+                            "name": "GPT-6 Luna",
+                        },
                         {"id": "", "provider": "LLMFlux"},
                         {"provider": "LLMFlux"},
                         "not-a-dict",
@@ -172,6 +177,7 @@ class TestFetchModels:
 # DuckAI initialization
 # --------------------------------------------------------------------------- #
 
+
 class TestInitialization:
     def test_defaults(self, duck_client):
         assert duck_client.model == "gpt-6-luna"
@@ -194,6 +200,7 @@ class TestInitialization:
 # --------------------------------------------------------------------------- #
 # Request building
 # --------------------------------------------------------------------------- #
+
 
 class TestPayload:
     def test_payload_shape(self):
@@ -240,6 +247,7 @@ class TestPayload:
 # Prompt validation
 # --------------------------------------------------------------------------- #
 
+
 class TestChatValidation:
     def test_rejects_empty_prompt(self, duck_client):
         for prompt in ("", "   ", None, 123):
@@ -254,6 +262,7 @@ class TestChatValidation:
 # --------------------------------------------------------------------------- #
 # SSE parsing
 # --------------------------------------------------------------------------- #
+
 
 class FakeResponse:
     def __init__(self, lines, status_code=200, headers=None, chunks=None):
@@ -305,7 +314,9 @@ class TestStreamParsing:
         assert [c["content"] for c in chunks if c["content"]] == ["ok"]
 
     def test_error_frame_raises(self, duck_client):
-        resp = FakeResponse([b'data: {"action": "error", "type": "ERR_X", "status": 500}'])
+        resp = FakeResponse(
+            [b'data: {"action": "error", "type": "ERR_X", "status": 500}']
+        )
 
         with pytest.raises(APIError) as excinfo:
             list(duck_client._iter_stream(resp))
@@ -314,7 +325,11 @@ class TestStreamParsing:
 
     def test_decodes_multibyte_split_across_chunks(self, duck_client):
         """A UTF-8 character cut between two network chunks must survive."""
-        line = "data: " + json.dumps({"message": "caf\u00e9 \u2014 ok"}, ensure_ascii=False) + "\n"
+        line = (
+            "data: "
+            + json.dumps({"message": "caf\u00e9 \u2014 ok"}, ensure_ascii=False)
+            + "\n"
+        )
         raw = line.encode("utf-8")
         split_at = raw.index("\u2014".encode("utf-8")) + 1  # inside the em dash
         resp = FakeResponse([], chunks=[raw[:split_at], raw[split_at:]])
@@ -327,6 +342,7 @@ class TestStreamParsing:
 # --------------------------------------------------------------------------- #
 # HTTP status handling
 # --------------------------------------------------------------------------- #
+
 
 class FakeStatusResponse:
     def __init__(self, status_code, headers=None):
@@ -377,6 +393,7 @@ class TestStatusHandling:
 # --------------------------------------------------------------------------- #
 # ChatSession history folding
 # --------------------------------------------------------------------------- #
+
 
 class FakeClient:
     model = "gpt-6-luna"
@@ -445,6 +462,7 @@ class TestChatSession:
 # --------------------------------------------------------------------------- #
 # Errors
 # --------------------------------------------------------------------------- #
+
 
 class TestErrors:
     def test_hierarchy(self):

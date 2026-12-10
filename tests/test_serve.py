@@ -4,7 +4,6 @@ from contextlib import contextmanager
 
 import pytest
 import requests
-
 from dsk.duck import list_models as static_list_models
 from dsk.errors import RateLimitError
 from dsk.serve import (
@@ -70,6 +69,7 @@ def auth(key=KEY):
 # Prompt folding
 # --------------------------------------------------------------------------- #
 
+
 class TestFoldMessages:
     def test_system_history_and_prompt(self):
         prompt = fold_messages(
@@ -120,6 +120,7 @@ class TestFoldMessages:
 # HTTP API
 # --------------------------------------------------------------------------- #
 
+
 class TestModelsEndpoint:
     def test_lists_models(self):
         with serve(FakeClient()) as base:
@@ -134,7 +135,11 @@ class TestModelsEndpoint:
         client = FakeClient(
             models=[
                 {"id": "gpt-6.1-terra", "provider": "LLMFlux", "name": "GPT-6.1 Terra"},
-                {"id": "tinfoil/gemma4-31b", "provider": "LLMFlux", "name": "Gemma 4 31B"},
+                {
+                    "id": "tinfoil/gemma4-31b",
+                    "provider": "LLMFlux",
+                    "name": "Gemma 4 31B",
+                },
             ]
         )
         with serve(client) as base:
@@ -234,7 +239,7 @@ class TestChatCompletions:
                     if line == "data: [DONE]":
                         saw_done = True
                         break
-                    event = json.loads(line[len("data: "):])
+                    event = json.loads(line[len("data: ") :])
                     for choice in event.get("choices") or []:
                         parts.append((choice.get("delta") or {}).get("content") or "")
 
@@ -269,7 +274,9 @@ class TestChatCompletions:
 
     def test_unknown_path(self):
         with serve(FakeClient()) as base:
-            response = requests.post(base + "/nope", headers=auth(), json={}, timeout=10)
+            response = requests.post(
+                base + "/nope", headers=auth(), json={}, timeout=10
+            )
 
         assert response.status_code == 404
 
@@ -291,6 +298,7 @@ class TestChatCompletions:
 # Helpers
 # --------------------------------------------------------------------------- #
 
+
 class TestHelpers:
     def test_generated_key_shape(self):
         key = generate_key()
@@ -308,7 +316,10 @@ class TestHelpers:
             server.server_close()
 
     def test_resolve_request_model_maps_claude_ids(self):
-        assert resolve_request_model("claude-sonnet-4-5-20250929", "gpt-6-luna") == "claude-sonnet-5-5"
+        assert (
+            resolve_request_model("claude-sonnet-4-5-20250929", "gpt-6-luna")
+            == "claude-sonnet-5-5"
+        )
         assert resolve_request_model("claude-opus-5", "gpt-6-luna") == "claude-opus-5-5"
 
     def test_resolve_request_model_keeps_known_ids(self):
@@ -339,6 +350,7 @@ class TestHelpers:
 # --------------------------------------------------------------------------- #
 # Anthropic Messages API (Claude Code)
 # --------------------------------------------------------------------------- #
+
 
 class TestAnthropicMessages:
     def test_anthropic_prompt(self):

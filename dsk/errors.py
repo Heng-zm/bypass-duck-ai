@@ -1,7 +1,5 @@
 """Exception hierarchy for the duck.ai client."""
 
-from typing import Optional
-
 
 class DuckAIError(Exception):
     """Base class for every error raised by this package."""
@@ -14,7 +12,7 @@ class NetworkError(DuckAIError):
 class ChallengeError(DuckAIError):
     """The anti-bot challenge was rejected or could not be solved."""
 
-    def __init__(self, message: str, override_code: Optional[str] = None):
+    def __init__(self, message: str, override_code: str | None = None):
         super().__init__(message)
         self.override_code = override_code
 
@@ -22,7 +20,7 @@ class ChallengeError(DuckAIError):
 class RateLimitError(DuckAIError):
     """DuckDuckGo is throttling this client (HTTP 429)."""
 
-    def __init__(self, message: str, retry_after: Optional[float] = None):
+    def __init__(self, message: str, retry_after: float | None = None):
         super().__init__(message)
         self.retry_after = retry_after
 
@@ -34,6 +32,6 @@ class InputLimitError(RateLimitError):
 class APIError(DuckAIError):
     """The endpoint answered with an unexpected status or error frame."""
 
-    def __init__(self, message: str, status_code: Optional[int] = None):
+    def __init__(self, message: str, status_code: int | None = None):
         super().__init__(message)
         self.status_code = status_code

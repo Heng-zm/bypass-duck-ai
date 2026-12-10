@@ -23,7 +23,6 @@ endpoint.
 
 - Python 3.10+
 - Node.js **18 or newer** on `PATH` (runs duck.ai's anti-bot challenge)
-- `pip install -r requirements.txt`
 
 If Node.js lives somewhere unusual, set `DUCKAI_NODE` to the full executable
 path.
@@ -31,8 +30,22 @@ path.
 ## Installation
 
 ```bash
+# Install as a package (recommended)
+pip install -e .
+
+# Or, for development (adds ruff, pytest, coverage):
+pip install -e ".[dev]"
+
+# Minimal deps only, no packaging:
 pip install -r requirements.txt
 ```
+
+Installing provides two console commands:
+
+| Command | Same as |
+| --- | --- |
+| `duckai` | `python -m dsk` |
+| `duckai-serve` | `python -m dsk.serve` |
 
 ## Quick start
 
@@ -217,8 +230,8 @@ minutes). Bundled aliases and their upstream ids:
 from dsk import fetch_models, list_models, resolve_model
 
 print([m["id"] for m in fetch_models()])  # live catalog from duck.ai
-print(list_models())                      # bundled ids (offline fallback)
-print(resolve_model("haiku"))             # claude-haiku-5-5
+print(list_models())  # bundled ids (offline fallback)
+print(resolve_model("haiku"))  # claude-haiku-5-5
 ```
 
 `DuckAI.models()` caches the live catalog per client; if duck.ai is unreachable
@@ -261,8 +274,8 @@ If you hit `ChallengeError` repeatedly, stop for a couple of minutes and resume
 with `DuckAI(min_interval=30)`. Shared/datacenter IPs are throttled sooner.
 
 ```python
-ai = DuckAI(min_interval=60)      # be extra polite
-ai = DuckAI(min_interval=0)       # only if you know your IP is not scored
+ai = DuckAI(min_interval=60)  # be extra polite
+ai = DuckAI(min_interval=0)  # only if you know your IP is not scored
 ```
 
 ## Error handling

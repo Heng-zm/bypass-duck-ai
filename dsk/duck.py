@@ -21,7 +21,8 @@ import re
 import threading
 import time
 import uuid
-from typing import Any, Dict, Generator, List, Optional, Tuple
+from collections.abc import Generator
+from typing import Any
 
 import requests
 
@@ -70,7 +71,7 @@ MAX_PROMPT_CHARS = 16000
 
 #: Friendly aliases -> upstream model ids. Anything not listed is passed through
 #: unchanged, so new ids work as soon as DuckDuckGo ships them.
-MODELS: Dict[str, str] = {
+MODELS: dict[str, str] = {
     "luna": "gpt-6-luna",
     "gpt-6-luna": "gpt-6-luna",
     "gpt-5.6-luna": "gpt-6-luna",
@@ -136,21 +137,23 @@ def resolve_model(name: str) -> str:
     return MODELS.get(key.lower(), key)
 
 
-def list_models() -> List[str]:
+def list_models() -> list[str]:
     """Return the upstream model ids this client knows about."""
     return sorted(set(MODELS.values()))
 
 
-def _static_model_entries() -> List[Dict[str, Any]]:
+def _static_model_entries() -> list[dict[str, Any]]:
     """Build catalog entries from the bundled ``MODELS`` aliases."""
-    return [{"id": model, "provider": "duck.ai", "name": model} for model in list_models()]
+    return [
+        {"id": model, "provider": "duck.ai", "name": model} for model in list_models()
+    ]
 
 
 def fetch_models(
-    session: Optional[requests.Session] = None,
+    session: requests.Session | None = None,
     timeout: float = 30.0,
-    user_agent: Optional[str] = None,
-) -> List[Dict[str, Any]]:
+    user_agent: str | None = None,
+) -> list[dict[str, Any]]:
     """Fetch the live model catalog from duck.ai.
 
     Returns the upstream model objects (each has at least an ``id``, and
@@ -190,7 +193,7 @@ def fetch_models(
     if not isinstance(models, list):
         raise APIError("Model list response did not contain a 'models' array")
 
-    entries: List[Dict[str, Any]] = []
+    entries: list[dict[str, Any]] = []
     for entry in models:
         if isinstance(entry, dict):
             model_id = entry.get("id")
@@ -205,8 +208,8 @@ TRUNCATED_MARKER = "\n...[truncated]"
 
 
 def fold_prompt(
-    system: Optional[str],
-    history: List[Tuple[str, str]],
+    system: str | None,
+    history: list[tuple[str, str]],
     prompt: str,
     max_chars: int,
 ) -> str:
@@ -219,7 +222,7 @@ def fold_prompt(
     """
 
     def render() -> str:
-        parts: List[str] = []
+        parts: list[str] = []
         if system:
             parts.append(f"System instructions:\n{system}")
         if history:
@@ -282,11 +285,11 @@ class DuckAI:
     def __init__(
         self,
         model: str = DEFAULT_MODEL,
-        user_agent: Optional[str] = None,
+        user_agent: str | None = None,
         timeout: float = 60.0,
         min_interval: float = DEFAULT_MIN_INTERVAL,
         max_retries: int = 3,
-        session: Optional[requests.Session] = None,
+        session: requests.Session | None = None,
     ) -> None:
         self.model = resolve_model(model)
         self.user_agent = user_agent or DEFAULT_USER_AGENT
@@ -306,14 +309,14 @@ class DuckAI:
         self._lock = threading.Lock()
         self._last_request = 0.0
 
-        self._models_cache: Optional[List[Dict[str, Any]]] = None
+        self._models_cache: list[dict[str, Any]] | None = None
         self._models_at = 0.0
         self._models_lock = threading.Lock()
         self._models_fetch_lock = threading.Lock()
 
     # ------------------------------------------------------------------ setup
 
-    def __enter__(self) -> "DuckAI":
+    def __enter__(self) -> DuckAI:
         return self
 
     def __exit__(self, *exc_info: Any) -> None:
@@ -326,11 +329,11 @@ class DuckAI:
             pass
 
     @staticmethod
-    def list_models() -> List[str]:
+    def list_models() -> list[str]:
         """Return the upstream model ids this client knows about."""
         return list_models()
 
-    def models(self, force: bool = False) -> List[Dict[str, Any]]:
+    def models(self, force: bool = False) -> list[dict[str, Any]]:
         """Return the live duck.ai model catalog.
 
         The catalog is cached for :data:`MODELS_TTL` seconds. If a refresh
@@ -343,7 +346,11 @@ class DuckAI:
         now = time.monotonic()
         with self._models_lock:
             cached = self._models_cache
-            if not force and cached is not None and (now - self._models_at) < MODELS_TTL:
+            if (
+                not force
+                and cached is not None
+                and (now - self._models_at) < MODELS_TTL
+            ):
                 return list(cached)
 
         with self._models_fetch_lock:
@@ -351,7 +358,11 @@ class DuckAI:
             now = time.monotonic()
             with self._models_lock:
                 cached = self._models_cache
-                if not force and cached is not None and (now - self._models_at) < MODELS_TTL:
+                if (
+                    not force
+                    and cached is not None
+                    and (now - self._models_at) < MODELS_TTL
+                ):
                     return list(cached)
 
             try:
@@ -372,7 +383,7 @@ class DuckAI:
                 self._models_at = now
             return list(fetched)
 
-    def model_ids(self, force: bool = False) -> List[str]:
+    def model_ids(self, force: bool = False) -> list[str]:
         """Return the ids of the live model catalog (static fallback)."""
         return [entry["id"] for entry in self.models(force=force)]
 
@@ -401,7 +412,9 @@ class DuckAI:
 
         tag = _TAG_RE.search(body)
         sha = _SHA_RE.search(body)
-        self._fe_version = f"{tag.group(1) if tag else 'dev'}-{sha.group(1) if sha else 'hash'}"
+        self._fe_version = (
+            f"{tag.group(1) if tag else 'dev'}-{sha.group(1) if sha else 'hash'}"
+        )
 
     def refresh_version(self) -> None:
         """Force a re-read of the frontend build token (call after a 400/418 streak)."""
@@ -410,7 +423,7 @@ class DuckAI:
 
     # -------------------------------------------------------------- challenge
 
-    def _headers(self, **extra: str) -> Dict[str, str]:
+    def _headers(self, **extra: str) -> dict[str, str]:
         headers = {
             "Origin": BASE_URL,
             "Referer": BASE_URL + "/",
@@ -456,16 +469,22 @@ class DuckAI:
             raise ChallengeError("Server did not return an x-vqd-hash-1 challenge")
 
         try:
-            return base64.b64decode(raw + "=" * (-len(raw) % 4)).decode("utf-8", "replace")
+            return base64.b64decode(raw + "=" * (-len(raw) % 4)).decode(
+                "utf-8", "replace"
+            )
         except Exception as exc:  # pragma: no cover - malformed header
-            raise ChallengeError(f"Challenge header was not valid base64: {exc}") from exc
+            raise ChallengeError(
+                f"Challenge header was not valid base64: {exc}"
+            ) from exc
 
-    def _build_proof(self, solved: Dict[str, Any]) -> str:
+    def _build_proof(self, solved: dict[str, Any]) -> str:
         """Turn a solved challenge into the ``x-vqd-hash-1`` header value."""
         try:
             proof = {
                 "server_hashes": solved["server_hashes"],
-                "client_hashes": [_sha256_b64(value) for value in solved["client_hashes"]],
+                "client_hashes": [
+                    _sha256_b64(value) for value in solved["client_hashes"]
+                ],
                 "signals": solved.get("signals") or {},
                 "meta": {
                     **solved["meta"],
@@ -507,10 +526,12 @@ class DuckAI:
     # ------------------------------------------------------------------ chat
 
     @staticmethod
-    def _payload(prompt: str, model: str) -> Dict[str, Any]:
+    def _payload(prompt: str, model: str) -> dict[str, Any]:
         return {
             "model": model,
-            "messages": [{"role": "user", "content": [{"type": "text", "text": prompt}]}],
+            "messages": [
+                {"role": "user", "content": [{"type": "text", "text": prompt}]}
+            ],
             "canUseTools": False,
             "reasoningEffort": "none",
             "canUseApproxLocation": None,
@@ -560,7 +581,9 @@ class DuckAI:
                     retry_after = float(raw_retry)
                 except ValueError:
                     retry_after = None
-            raise RateLimitError(f"Rate limited by duck.ai ({kind or 'HTTP 429'})", retry_after)
+            raise RateLimitError(
+                f"Rate limited by duck.ai ({kind or 'HTTP 429'})", retry_after
+            )
         if status == 404 and "ERR_MODEL_UNAVAILABLE" in body:
             raise APIError(
                 "That model is not available; call DuckAI.list_models() for known ids",
@@ -573,10 +596,10 @@ class DuckAI:
     def chat(
         self,
         prompt: str,
-        model: Optional[str] = None,
+        model: str | None = None,
         *,
-        max_retries: Optional[int] = None,
-    ) -> Generator[Dict[str, Any], None, None]:
+        max_retries: int | None = None,
+    ) -> Generator[dict[str, Any], None, None]:
         """Stream an answer, yielding ``{'type', 'content', 'finish_reason'}`` chunks.
 
         Retries on 418 (challenge / cooldown), 429 and network errors, fetching a
@@ -590,8 +613,10 @@ class DuckAI:
             )
 
         target = resolve_model(model or self.model)
-        attempts = max(1, int(max_retries if max_retries is not None else self.max_retries))
-        last_error: Optional[Exception] = None
+        attempts = max(
+            1, int(max_retries if max_retries is not None else self.max_retries)
+        )
+        last_error: Exception | None = None
 
         for attempt in range(attempts):
             try:
@@ -627,7 +652,11 @@ class DuckAI:
                 raise
             except (ChallengeError, RateLimitError, NetworkError, APIError) as exc:
                 last_error = exc
-                if isinstance(exc, APIError) and exc.status_code and exc.status_code < 500:
+                if (
+                    isinstance(exc, APIError)
+                    and exc.status_code
+                    and exc.status_code < 500
+                ):
                     raise
                 if attempt + 1 >= attempts:
                     break
@@ -641,7 +670,9 @@ class DuckAI:
         assert last_error is not None
         raise last_error
 
-    def _iter_stream(self, resp: requests.Response) -> Generator[Dict[str, Any], None, None]:
+    def _iter_stream(
+        self, resp: requests.Response
+    ) -> Generator[dict[str, Any], None, None]:
         """Parse the SSE body with an incremental UTF-8 decoder.
 
         SSE frames carry no charset and ``iter_lines`` splits on buffer
@@ -668,14 +699,14 @@ class DuckAI:
                 if newline < 0:
                     break
                 line = buffer[:newline]
-                buffer = buffer[newline + 1:]
+                buffer = buffer[newline + 1 :]
                 yield line
         buffer += decoder.decode(b"", final=True)
         if buffer:
             yield buffer
 
     @staticmethod
-    def _parse_line(line: str) -> Optional[Dict[str, Any]]:
+    def _parse_line(line: str) -> dict[str, Any] | None:
         line = line.strip()
         if not line or line.startswith(":") or not line.startswith("data:"):
             return None
@@ -702,7 +733,7 @@ class DuckAI:
             return {"type": "text", "content": message, "finish_reason": None}
         return None
 
-    def ask(self, prompt: str, model: Optional[str] = None) -> str:
+    def ask(self, prompt: str, model: str | None = None) -> str:
         """Convenience wrapper: run one turn and return the full text."""
         return "".join(
             chunk["content"]
@@ -712,10 +743,10 @@ class DuckAI:
 
     def new_chat(
         self,
-        system: Optional[str] = None,
-        model: Optional[str] = None,
+        system: str | None = None,
+        model: str | None = None,
         max_chars: int = 15000,
-    ) -> "ChatSession":
+    ) -> ChatSession:
         """Start a multi-turn conversation that is folded into single turns."""
         return ChatSession(self, system=system, model=model, max_chars=max_chars)
 
@@ -730,26 +761,26 @@ class ChatSession:
     def __init__(
         self,
         client: DuckAI,
-        system: Optional[str] = None,
-        model: Optional[str] = None,
+        system: str | None = None,
+        model: str | None = None,
         max_chars: int = 15000,
     ) -> None:
         self.client = client
         self.system = system
         self.model = resolve_model(model or client.model)
         self.max_chars = max_chars
-        self.history: List[Tuple[str, str]] = []
+        self.history: list[tuple[str, str]] = []
 
     def _fold(self, prompt: str) -> str:
         return fold_prompt(self.system, list(self.history), prompt, self.max_chars)
 
-    def chat(self, prompt: str) -> Generator[Dict[str, Any], None, None]:
+    def chat(self, prompt: str) -> Generator[dict[str, Any], None, None]:
         """Send one turn; history is updated once the answer completes."""
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Prompt must be a non-empty string")
 
         folded = self._fold(prompt)
-        parts: List[str] = []
+        parts: list[str] = []
         for chunk in self.client.chat(folded, self.model):
             if chunk["type"] == "text" and chunk["content"]:
                 parts.append(chunk["content"])

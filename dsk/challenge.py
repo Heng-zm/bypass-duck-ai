@@ -13,11 +13,13 @@ import json
 import os
 import shutil
 import subprocess
-from typing import Any, Dict
+from typing import Any
 
 from .errors import ChallengeError
 
-SOLVER_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "solver", "jsa.js")
+SOLVER_PATH = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "solver", "jsa.js"
+)
 DEFAULT_TIMEOUT = 60.0
 
 
@@ -35,7 +37,9 @@ def find_node() -> str:
     return found
 
 
-def solve(js_source: str, user_agent: str, timeout: float = DEFAULT_TIMEOUT) -> Dict[str, Any]:
+def solve(
+    js_source: str, user_agent: str, timeout: float = DEFAULT_TIMEOUT
+) -> dict[str, Any]:
     """Solve one challenge and return ``{server_hashes, client_hashes, signals, meta}``."""
     node = find_node()
     payload = json.dumps({"js": js_source, "userAgent": user_agent})
@@ -63,7 +67,9 @@ def solve(js_source: str, user_agent: str, timeout: float = DEFAULT_TIMEOUT) -> 
     try:
         result = json.loads(stdout)
     except json.JSONDecodeError as exc:
-        raise ChallengeError(f"Challenge solver returned invalid JSON: {stdout[:300]}") from exc
+        raise ChallengeError(
+            f"Challenge solver returned invalid JSON: {stdout[:300]}"
+        ) from exc
 
     if not isinstance(result, dict):
         raise ChallengeError("Challenge solver returned an unexpected payload")

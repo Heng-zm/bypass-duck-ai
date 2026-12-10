@@ -19,7 +19,7 @@ import argparse
 import json
 import os
 import sys
-from typing import Iterator, List, Optional
+from collections.abc import Iterator
 
 import requests
 
@@ -37,7 +37,7 @@ def stream_server(
     url: str,
     key: str,
     model: str,
-    messages: List[dict],
+    messages: list[dict],
     timeout: float = 180.0,
 ) -> Iterator[str]:
     headers = {"Content-Type": "application/json"}
@@ -81,7 +81,7 @@ def stream_server(
 
 
 def ask_once(args: argparse.Namespace, prompt: str, session=None, messages=None) -> str:
-    parts: List[str] = []
+    parts: list[str] = []
     if args.url:
         assert messages is not None
         messages.append({"role": "user", "content": prompt})
@@ -108,7 +108,7 @@ def ask_once(args: argparse.Namespace, prompt: str, session=None, messages=None)
     return answer
 
 
-def fetch_server_models(url: str, key: str, timeout: float = 30.0) -> List[dict]:
+def fetch_server_models(url: str, key: str, timeout: float = 30.0) -> list[dict]:
     headers = {}
     if key:
         headers["Authorization"] = f"Bearer {key}"
@@ -125,7 +125,7 @@ def fetch_server_models(url: str, key: str, timeout: float = 30.0) -> List[dict]
     return data.get("data") or []
 
 
-def print_models(entries: List[dict]) -> None:
+def print_models(entries: list[dict]) -> None:
     if not entries:
         print("No models reported.", flush=True)
         return
@@ -142,7 +142,9 @@ def print_models(entries: List[dict]) -> None:
     provider_width = max(len("PROVIDER"), *(len(row[1]) for row in rows))
     print(f"{'ID':<{id_width}}  {'PROVIDER':<{provider_width}}  NAME", flush=True)
     for model_id, provider, name in rows:
-        print(f"{model_id:<{id_width}}  {provider:<{provider_width}}  {name}", flush=True)
+        print(
+            f"{model_id:<{id_width}}  {provider:<{provider_width}}  {name}", flush=True
+        )
 
 
 def run_models(args: argparse.Namespace) -> int:
@@ -153,9 +155,11 @@ def run_models(args: argparse.Namespace) -> int:
     return 0
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Chat with duck.ai from the terminal.")
-    parser.add_argument("prompt", nargs="*", help="Question to ask (omit for interactive mode)")
+    parser.add_argument(
+        "prompt", nargs="*", help="Question to ask (omit for interactive mode)"
+    )
     parser.add_argument(
         "--model",
         default=os.environ.get("DUCKAI_MODEL", DEFAULT_MODEL),
@@ -188,7 +192,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     prompt = " ".join(args.prompt).strip()
     session = None
-    messages: Optional[List[dict]] = None
+    messages: list[dict] | None = None
 
     if args.url:
         messages = []
