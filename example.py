@@ -1,104 +1,99 @@
-from dsk.api import DeepSeekAPI, AuthenticationError, RateLimitError, NetworkError, APIError
-import sys, os
-from typing import Generator, Dict, Any
-from dotenv import load_dotenv
+"""Example usage of the duck.ai client.
 
-load_dotenv()
+duck.ai needs no auth token.  Set ``DUCKAI_MODEL`` to pick a model, otherwise
+the default (``gpt-6-luna``) is used.  Run with::
 
-def print_response(chunks: Generator[Dict[str, Any], None, None]) -> None:
-    """Helper function to print response chunks in a clean format"""
-    thinking_lines = []
-    text_content = []
+    python example.py
+"""
 
+import os
+import sys
+
+from dsk import (
+    APIError,
+    ChallengeError,
+    ChatSession,
+    DEFAULT_MODEL,
+    DuckAI,
+    InputLimitError,
+    NetworkError,
+    RateLimitError,
+    fetch_models,
+    list_models,
+)
+
+
+def show_models() -> None:
+    """Print duck.ai's live catalog, falling back to the bundled aliases."""
     try:
-        for chunk in chunks:
-            if chunk['type'] == 'thinking':
-                if chunk['content'] and chunk['content'] not in thinking_lines:
-                    thinking_lines.append(chunk['content'])
-            elif chunk['type'] == 'text':
-                text_content.append(chunk['content'])
-    except KeyError as e:
-        print(f"❌ Error: Malformed response chunk - missing key {str(e)}")
+        entries = fetch_models(timeout=10.0)
+    except (NetworkError, APIError) as exc:
+        print(f"Live catalog unavailable ({exc}); bundled aliases below.")
+        entries = []
+
+    if not entries:
+        print(f"Available (bundled): {', '.join(list_models())}")
         return
 
-    if thinking_lines:
-        print("\n🤔 Thinking:")
-        for line in thinking_lines:
-            print(f"  • {line}")
-        print()
+    print(f"Available ({len(entries)} live models):")
+    for entry in entries:
+        provider = entry.get("provider") or "duck.ai"
+        name = entry.get("name") or entry["id"]
+        print(f"  {entry['id']:<24} {provider:<12} {name}")
 
-    print("💬 Response:")
-    print(''.join(text_content))
-    print()
 
-def run_chat_example(api: DeepSeekAPI, title: str, prompt: str, thinking_enabled: bool = True, search_enabled: bool = False) -> None:
-    """Run a chat example with error handling"""
+def show_answer(session: ChatSession, prompt: str) -> None:
+    """Ask one question and print the answer as it streams in."""
+    print("Response:")
+    for chunk in session.chat(prompt):
+        if chunk["content"]:
+            print(chunk["content"], end="", flush=True)
+    print("\n")
+
+
+def run_chat_example(ai: DuckAI, title: str, prompt: str) -> None:
     print(f"\n{title}")
     print("-" * 80)
 
     try:
-        chunks = api.chat_completion(
-            api.create_chat_session(),
-            prompt,
-            thinking_enabled=thinking_enabled,
-            search_enabled=search_enabled
-        )
-        print_response(chunks)
-
-    except AuthenticationError as e:
-        print(f"❌ Authentication Error: {str(e)}")
-        print("Please check your authentication token and try again.")
-        sys.exit(1)
-    except RateLimitError as e:
-        print(f"❌ Rate Limit Error: {str(e)}")
-        print("Please wait a moment before making more requests.")
-    except NetworkError as e:
-        print(f"❌ Network Error: {str(e)}")
-        print("Please check your internet connection and try again.")
-    except APIError as e:
-        print(f"❌ API Error: {str(e)}")
-        if e.status_code:
-            print(f"Status code: {e.status_code}")
-    except Exception as e:
-        print(f"❌ Unexpected Error: {str(e)}")
+        session = ai.new_chat()
+        show_answer(session, prompt)
+    except InputLimitError:
+        print("[error] Prompt too long: duck.ai caps a single turn at ~16k characters.")
+    except RateLimitError as exc:
+        print(f"[error] Rate Limit: {exc}")
+        if exc.retry_after:
+            print(f"Retry after {exc.retry_after:.0f}s.")
+    except ChallengeError as exc:
+        print(f"[error] Challenge failed: {exc}")
+        print("Make sure Node.js >= 18 is on PATH (or set DUCKAI_NODE).")
+    except NetworkError as exc:
+        print(f"[error] Network: {exc}")
+    except APIError as exc:
+        print(f"[error] API: {exc}")
+        if exc.status_code:
+            print(f"Status code: {exc.status_code}")
+    except Exception as exc:
+        print(f"[error] Unexpected: {exc}")
         print("Please report this issue if it persists.")
 
-def main():
+
+def main() -> None:
+    model = os.getenv("DUCKAI_MODEL", DEFAULT_MODEL)
+
     try:
-        # Initialize the API with your auth token
-        api = DeepSeekAPI(os.getenv("DEEPSEEK_AUTH_TOKEN"))
+        ai = DuckAI(model=model)
+        print(f"Using model: {ai.model}")
+        show_models()
 
-        # # Example 1: With thinking and web search
-        # run_chat_example(
-        #     api,
-        #     "Example 1: Latest quantum computing developments (with thinking and search)",
-        #     "What are the latest developments in quantum computing?",
-        #     thinking_enabled=True,
-        #     search_enabled=True
-        # )
-
-        # # Example 2: With thinking only
-        # run_chat_example(
-        #     api,
-        #     "Example 2: Python explanation (with thinking)",
-        #     "Explain how Python's context managers (with statement) work",
-        #     thinking_enabled=True
-        # )
-
-        # Example 3: Without thinking
-        run_chat_example(
-            api,
-            "Example 3: Simple calculation (no thinking)",
-            "What is 2+2?",
-            thinking_enabled=False
-        )
-
+        run_chat_example(ai, "Example: simple calculation", "What is 2+2?")
     except KeyboardInterrupt:
-        print("\n\n⚠️ Operation cancelled by user")
+        print("\n\nCancelled by user.")
         sys.exit(0)
-    except Exception as e:
-        print(f"\n❌ Fatal Error: {str(e)}")
+    except Exception as exc:
+        print(f"\n[error] Fatal: {exc}")
         sys.exit(1)
+
 
 if __name__ == "__main__":
     main()
