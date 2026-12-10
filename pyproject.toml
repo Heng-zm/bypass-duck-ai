@@ -25,7 +25,7 @@ classifiers = [
     "Topic :: Internet :: WWW/HTTP :: HTTP Servers",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
-dependencies = ["requests>=2.34,<3"]
+dependencies = ["requests>=2.34.2,<3"]
 
 [project.optional-dependencies]
 dev = [
